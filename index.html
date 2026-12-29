@@ -792,6 +792,20 @@ window.addEventListener('load',function(){window.__listo=true;if(window.__pend){
   .py-local-mapa img{object-position:center 40%}
   .lr-prov{font-size:.85rem;background:#f3f8f6;border-radius:10px;padding:8px 12px}
   @media (max-width:900px){ header nav.menu{overflow-x:auto!important;overflow-y:hidden!important;-webkit-overflow-scrolling:touch;touch-action:pan-x;overscroll-behavior-x:contain} }
+  /* Catálogo: entrada suave y carga por partes */
+  .catalogo{transition:opacity .3s ease!important}
+  .cat-panel{transition:transform .45s cubic-bezier(.22,1,.36,1),opacity .3s ease!important;will-change:transform}
+  .catalogo:not(.ver) .cat-panel{transform:translateY(40px) scale(.985)!important;opacity:.6}
+  .catalogo.ver .cat-panel{transform:none!important;opacity:1}
+  #catGrid.cg-entra{animation:cgEntra .38s cubic-bezier(.22,1,.36,1)}
+  @keyframes cgEntra{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .cat-card{content-visibility:auto;contain-intrinsic-size:auto 380px}
+  .cat-mas{grid-column:1/-1;display:flex;justify-content:center;gap:6px;padding:22px 0}
+  .cat-mas span{width:9px;height:9px;border-radius:50%;background:var(--verde);opacity:.3;animation:catPunto 1s infinite}
+  .cat-mas span:nth-child(2){animation-delay:.15s}.cat-mas span:nth-child(3){animation-delay:.3s}
+  @keyframes catPunto{50%{opacity:1;transform:translateY(-4px)}}
+  .pag-mag{transition:opacity .35s ease,transform .5s cubic-bezier(.22,1,.36,1),visibility .35s!important;transform:translateY(30px)}
+  .pag-mag.ver{transform:none}
   .toast-cesta{display:flex;align-items:center;gap:10px;white-space:nowrap}
   .toast-cesta button{background:#fff;color:var(--verde);border:0;border-radius:8px;padding:5px 10px;font-weight:800;cursor:pointer;font-size:.78rem}
   /* Perfil */
@@ -3393,6 +3407,20 @@ function buscarCatalogo(q, base){
   }
   return {exactos, relacionados: relacionados.slice(0, 8)};
 }
+const CAT_PAG = 12; let CAT_PEND = null, catObs = null;
+function catCargarMas(){
+  const p = CAT_PEND, m = $('#catMas'); if(!p || !m) return;
+  const tanda = p.lista.slice(p.desde, p.desde + CAT_PAG);
+  m.insertAdjacentHTML('beforebegin', tanda.map((x,k)=>tarjetaCat(x, k)).join(''));
+  p.desde += CAT_PAG;
+  if(p.desde >= p.lista.length){ m.insertAdjacentHTML('beforebegin', p.rel); m.remove(); CAT_PEND = null; }
+}
+function catVigilar(){
+  if(catObs) catObs.disconnect();
+  const m = $('#catMas'); if(!m) return;
+  catObs = new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ catCargarMas(); catObs.disconnect(); requestAnimationFrame(catVigilar); } }, {root: $('#catalogo'), rootMargin:'900px 0px'});
+  catObs.observe(m);
+}
 const RAPIDOS = ['Hongos','Uñas','Acné','Cabello','Dolor','Protector solar'];
 function pintarCatalogo(){
   $('#catChips').innerHTML = CATEGORIAS.map(c=>{
@@ -3417,11 +3445,17 @@ function pintarCatalogo(){
   const cabRes = q && (lista.length || relac.length) ? `<div class="cat-res-cab"><b>${lista.length ? `Resultados para “${qTxt}”` : `No encontramos “${qTxt}” exacto`}</b><span>${lista.length ? `${lista.length} producto${lista.length===1?'':'s'}` : 'pero estos productos pueden servirte'}</span></div>` : '';
   const bloqueRel = relac.length ? `<div class="cat-rel-cab"><b>${lista.length?'También te puede interesar':'Productos relacionados'}</b></div>` + relac.map((p,k)=>tarjetaCat(p,k+lista.length)).join('') : '';
   if(q) $('#catConteo').textContent = `${lista.length + relac.length} producto${lista.length+relac.length===1?'':'s'}`;
-  $('#catGrid').innerHTML = magIntro + cabRes + (lista.length || relac.length ? lista.map(tarjetaCat).join('') + bloqueRel : qMag ? '' : `<div class="cat-vacio"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--verde)" stroke-width="2" stroke-linecap="round" style="margin-bottom:8px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><b>No encontramos “${$('#catBuscar').value.replace(/[<>&]/g,'')}”</b>Prueba con otra palabra o escríbenos: podemos prepararlo para ti.</div>`);
+  // Se muestran de a poco (12 y luego más al bajar) para que abra rápido y fluido en celulares
+  CAT_PEND = { lista, desde: CAT_PAG, rel: bloqueRel };
+  const g = $('#catGrid'); if(g.dataset.cat !== cat.c){ g.dataset.cat = cat.c; g.classList.remove('cg-entra'); void g.offsetWidth; g.classList.add('cg-entra'); }
+  $('#catGrid').innerHTML = magIntro + cabRes + (lista.length || relac.length ? lista.slice(0, CAT_PAG).map(tarjetaCat).join('') + (lista.length > CAT_PAG ? '<div class="cat-mas" id="catMas"><span></span><span></span><span></span></div>' : bloqueRel) : qMag ? '' : `<div class="cat-vacio"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--verde)" stroke-width="2" stroke-linecap="round" style="margin-bottom:8px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><b>No encontramos “${$('#catBuscar').value.replace(/[<>&]/g,'')}”</b>Prueba con otra palabra o escríbenos: podemos prepararlo para ti.</div>`);
+  catVigilar();
 }
 function abrirCatalogo(v){
   $('#catalogo').classList.toggle('ver', v);
   document.body.style.overflow = v ? 'hidden' : '';
+  if(!v && catObs) catObs.disconnect();
+  if(v) $('#catGrid').dataset.cat = '';
   if(v){ pintarCatalogo(); const c=$('#catalogo'); c.scrollTop = 0;
     const ch=document.querySelector('#catChips .activo'), box=$('#catChips');
     if(ch && box) box.scrollLeft = ch.offsetLeft - (box.clientWidth - ch.offsetWidth)/2;   // centra la categoría sin mover la página
