@@ -806,6 +806,25 @@ window.addEventListener('load',function(){window.__listo=true;if(window.__pend){
   @keyframes catPunto{50%{opacity:1;transform:translateY(-4px)}}
   .pag-mag{transition:opacity .35s ease,transform .5s cubic-bezier(.22,1,.36,1),visibility .35s!important;transform:translateY(30px)}
   .pag-mag.ver{transform:none}
+  /* ===== Tacto y deslizamiento en celular ===== */
+  html{-webkit-tap-highlight-color:transparent}
+  a,button,[role="button"],label,select,.cat-card,.ch-prod,.sucursal,.py-op,.py-local{touch-action:manipulation}
+  @media (hover:none){
+    .btn,button,.cat-card,.ch-prod,.py-op,.py-local,.cs-item,header nav.menu > a,.sug-item,.ar-card,.mg-area{transition:transform .14s ease,filter .14s ease}
+    .btn:active,button:active,header nav.menu > a:active,.sug-item:active{transform:scale(.95);filter:brightness(.96)}
+    .cat-card:active,.ch-prod:active,.py-op:active,.py-local:active,.ar-card:active,.mg-area:active{transform:scale(.98)}
+  }
+  /* filas que se deslizan de lado: frenan suave y se acomodan en cada botón */
+  header nav.menu,#catChips,.cat-rapidos,.sug-chips,.as-rapidos,.mapa-serv div{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;scroll-padding-inline:16px}
+  header nav.menu > *,#catChips > *,.cat-rapidos > *{scroll-snap-align:start}
+  /* ventanas con scroll propio: no arrastran la página de fondo */
+  .catalogo,.pag-mag,.cs-lista,.cs-pago,.modal,.mapa-caja,.mapa-info,#chat{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  @media (max-width:760px){
+    .catalogo{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+    .btn{min-height:40px}
+    .cesta-btn{width:34px!important;height:34px!important;min-height:0!important;flex:none;aspect-ratio:1}
+    .cesta.arrastrando{transition:none!important}
+  }
   .toast-cesta{display:flex;align-items:center;gap:10px;white-space:nowrap}
   .toast-cesta button{background:#fff;color:var(--verde);border:0;border-radius:8px;padding:5px 10px;font-weight:800;cursor:pointer;font-size:.78rem}
   /* Perfil */
@@ -2547,6 +2566,8 @@ const PRODUCTOS = [
   {id:25, n:'Diclofenaco gel 60 g', m:'Analgésico', d:'Gel de uso tópico para golpes y torceduras.', p:89, c:'Medicamentos', i:'crema', e:4.6, v:440, s:35, u:['Dolor muscular localizado','Aplicar 3 veces al día']},
   {id:22, n:'Pomada para rozaduras', m:'Bebé', d:'Tubo de 60 g con óxido de zinc.', p:79, c:'Mamá y bebé', i:'crema', e:4.8, v:300, s:4, u:['Previene y alivia rozaduras']}
 ];
+/* Solo productos reales con foto: se quitan los genéricos sin foto (Paracetamol, Complejo B, etc.) */
+for(let k=PRODUCTOS.length-1;k>=0;k--){ if(!PRODUCTOS[k].foto) PRODUCTOS.splice(k,1); }
 
 const SKINCARE = [107,108,113,114,115,116,117,118,119];
 const PIES = [101,102,103,104,106,121,122];
@@ -3425,6 +3446,7 @@ const RAPIDOS = ['Hongos','Uñas','Acné','Cabello','Dolor','Protector solar'];
 function pintarCatalogo(){
   $('#catChips').innerHTML = CATEGORIAS.map(c=>{
     const n = PRODUCTOS.filter(p=>enCategoria(p,c.n)).length;
+    if(!n && c.n!=='Todos' && cat.c!==c.n) return '';   // categorías sin productos con foto: no se muestran
     return `<button type="button" role="tab" aria-selected="${cat.c===c.n}" class="${cat.c===c.n?'activo':''}" data-catc="${c.n}">${c.n}<small>${n}</small></button>`;
   }).join('');
   const q = cat.q;
@@ -4770,6 +4792,18 @@ document.addEventListener('click', e=>{
   const ok = ()=>{ c.textContent = '✓ Copiado'; setTimeout(()=>c.textContent='Copiar número', 1800); };
   try{ navigator.clipboard.writeText(YAPE_NUMERO).then(ok, ok); }catch(_){ ok(); }
 });
+
+/* Cesta: en celular se cierra deslizándola hacia la derecha */
+{
+  let x0=null, y0=null, dx=0, horiz=null;
+  const c = () => $('#cesta');
+  document.addEventListener('touchstart', e=>{ if(!e.target.closest('#cesta') || !c().classList.contains('ver')) return; x0=e.touches[0].clientX; y0=e.touches[0].clientY; dx=0; horiz=null; }, {passive:true});
+  document.addEventListener('touchmove', e=>{ if(x0===null) return; const mx=e.touches[0].clientX-x0, my=e.touches[0].clientY-y0;
+    if(horiz===null && (Math.abs(mx)>8 || Math.abs(my)>8)) horiz = Math.abs(mx) > Math.abs(my)*1.3;
+    if(!horiz) return; dx=Math.max(0,mx); c().classList.add('arrastrando'); c().style.transform=`translateX(${dx}px)`; $('#cestaFondo').style.opacity = String(1 - Math.min(dx/350,.9)); }, {passive:true});
+  document.addEventListener('touchend', ()=>{ if(x0===null) return; const el=c(); el.classList.remove('arrastrando'); el.style.transform=''; $('#cestaFondo').style.opacity='';
+    if(horiz && dx>90) abrirCesta(false); x0=null; horiz=null; });
+}
 /* "Comprar" → agrega a la cesta (no abre WhatsApp) */
 document.addEventListener('click', e=>{
   const b = e.target.closest('[data-comprar]'); if(!b) return;
